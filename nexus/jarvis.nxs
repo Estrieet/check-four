@@ -1,0 +1,129 @@
+# J.A.R.V.I.S — Main NEXUS source file
+# This file defines the high-level reactive logic of the JARVIS system.
+# Compiled by NEXUSCompiler.compileAndRun() at boot time.
+
+# ══════════════════════════════════════════════════════
+# MODULE: WeatherCore — reactive weather subsystem
+# ══════════════════════════════════════════════════════
+@module WeatherCore extends JarvisSystem {
+  @state city: String = "New York"
+  @state temp: Number = 0
+  @state humidity: Number = 0
+  @state windSpeed: Number = 0
+  @state feelsLike: Number = 0
+  @reactive forecast: Array<Day>
+  @reactive alerts: Array<Alert>
+}
+
+# Reactive signal: when weather data arrives, notify the AI
+signal data.weather changes -> notify(ai.context)
+signal state.weather.temp changes -> update(ui.tempDisplay)
+
+# Intent handler: respond to weather queries
+on intent("weather") with city {
+  fetch weather for city
+  speak "Fetching live atmospheric data for {city}"
+  update state.weather
+}
+
+# ══════════════════════════════════════════════════════
+# MODULE: MarketCore — reactive market subsystem
+# ══════════════════════════════════════════════════════
+@module MarketCore extends JarvisSystem {
+  @state currentAsset: String = "bitcoin"
+  @state portfolio: Array<Asset>
+  @reactive prices: Map<String, Number>
+  @reactive signals: Array<Signal>
+}
+
+signal data.markets changes -> notify(ui.marketPanel)
+
+on intent("markets") {
+  fetch prices for all
+  speak "Accessing live market data from CoinGecko"
+  update state.markets
+}
+
+# ══════════════════════════════════════════════════════
+# PIPELINE: WeatherPipeline — end-to-end weather flow
+# ══════════════════════════════════════════════════════
+pipeline WeatherPipeline {
+  input: String
+  step geocode  -> GeoAPI
+  step forecast -> OpenMeteoAPI
+  step analyse  -> WeatherAI
+  step render   -> WeatherPanel
+  output: WeatherData
+}
+
+pipeline MarketPipeline {
+  input: String
+  step fetch    -> CoinGeckoAPI
+  step validate -> MarketsUtils
+  step analyse  -> MarketsAI
+  step render   -> MarketsPanel
+  output: MarketData
+}
+
+pipeline NewsPipeline {
+  input: String
+  step proxy  -> RSSProxy
+  step parse  -> XMLParser
+  step score  -> SentimentAI
+  step render -> NewsPanel
+  output: NewsData
+}
+
+# ══════════════════════════════════════════════════════
+# SUBSYSTEM: ThreatDetector — real-time security
+# ══════════════════════════════════════════════════════
+subsystem ThreatDetector {
+  @poll every 10s
+  @threshold cpu > 90 -> alert("HIGH", "CPU utilisation critical — investigate immediately")
+  @threshold mem > 85 -> alert("MED", "Memory pressure detected — consider closing panels")
+  @threshold disk > 95 -> alert("HIGH", "Disk capacity critical")
+}
+
+subsystem SystemHealthMonitor {
+  @poll every 2s
+  @threshold cpu > 80 -> alert("MED", "Elevated CPU load detected")
+  @threshold mem > 75 -> alert("LOW", "Memory usage elevated")
+}
+
+# ══════════════════════════════════════════════════════
+# EMOTION-AWARE RESPONSE MODIFIERS
+# ══════════════════════════════════════════════════════
+sense emotion from userText {
+  if joy      -> respond.warm()
+  if anger    -> respond.empathetic()
+  if fear     -> respond.urgent()
+  if sadness  -> respond.gentle()
+  if curiosity -> respond.detailed()
+  if gratitude -> respond.humble()
+}
+
+# ══════════════════════════════════════════════════════
+# MEMORY PATTERNS
+# ══════════════════════════════════════════════════════
+recall last 5 where intent == "weather"
+recall last 3 where intent == "markets"
+
+remember { city, temp, humidity } as "last_weather_context"
+remember { asset, price, change } as "last_market_context"
+
+# ══════════════════════════════════════════════════════
+# CONDITIONAL PERSONALITY SHIFTS
+# ══════════════════════════════════════════════════════
+when user.emotion.valence < -0.5 {
+  tone = empathetic
+  verbosity = detailed
+}
+
+when user.emotion.arousal > 0.8 {
+  tone = urgent
+  verbosity = concise
+}
+
+when session.turns > 20 {
+  tone = casual
+}

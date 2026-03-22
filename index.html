@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="description" content="J.A.R.V.I.S v6 — Just A Rather Very Intelligent System"/>
+  <title>J.A.R.V.I.S — Iron Man AI Interface</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Share+Tech+Mono&family=Exo+2:ital,wght@0,100;0,200;0,300;0,400;1,200&display=swap" rel="stylesheet"/>
+
+  <!-- Chart.js (CDN — only external dependency) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+
+  <!-- JARVIS Stylesheet -->
+  <link rel="stylesheet" href="assets/css/jarvis.css"/>
+
+  <!--
+  ══════════════════════════════════════════════════════════════════
+  SCRIPT LOAD ORDER — Each file handles its own system.
+  index.html is the coordinator: it loads files and boots the app.
+  NO inline JS logic here — all logic lives in the system files.
+
+  Load order (dependency-driven):
+    1. Config          — defines global JARVIS_CONFIG
+    2. Shared utils    — DOM helpers, fetch, chart
+    3. Core engine     — EventBus, StateManager, Toast, Modal
+    4. Memory engine   — persistent memory + self-learning
+    5. Voice engine    — TTS with emotion modulation
+    6. AI engine       — intent, reasoning, LLM bridge
+    7. Panel manager   — panel show/hide/refresh
+    8. Particle engine — ambient background particles
+    9. System files    — each system handles its own panel
+   10. Chat engine     — routes all user input (loaded last)
+  ══════════════════════════════════════════════════════════════════
+  -->
+
+  <!-- ── LAYER 1: Configuration ─────────────────────────── -->
+  <script src="config/jarvis.config.js"></script>
+
+  <!-- ── LAYER 2: Shared utilities ──────────────────────── -->
+  <script src="src/utils/dom.utils.js"></script>
+  <script src="src/utils/fetch.utils.js"></script>
+  <script src="src/utils/chart.utils.js"></script>
+
+  <!-- ── LAYER 3: Core engine ────────────────────────────── -->
+  <script src="src/core/EventBus.js"></script>
+  <script src="src/core/StateManager.js"></script>
+  <script src="src/core/Toast.js"></script>
+  <script src="src/core/Modal.js"></script>
+
+  <!-- ── LAYER 4: Memory engine (self-learning) ──────────── -->
+  <script src="src/memory/MemoryEngine.js"></script>
+
+  <!-- ── LAYER 5: Voice engine ───────────────────────────── -->
+  <script src="src/voice/VoiceEngine.js"></script>
+
+  <!-- ── LAYER 6: AI reasoning engine ───────────────────── -->
+  <script src="src/ai/AICore.js"></script>
+
+  <!-- ── LAYER 7: Panel + particle management ────────────── -->
+  <script src="src/core/PanelManager.js"></script>
+  <script src="src/core/ParticleEngine.js"></script>
+
+  <!-- ── LAYER 8: Feature systems ────────────────────────── -->
+  <!-- Weather system (utils → ai → engine) -->
+  <script src="systems/weather/weather.utils.js"></script>
+  <script src="systems/weather/weather.ai.js"></script>
+  <script src="systems/weather/WeatherSystem.js"></script>
+
+  <!-- News system (6-proxy cascade, self-contained) -->
+  <script src="systems/news/NewsSystem.js"></script>
+
+  <!-- Markets system (utils → ai → engine) -->
+  <script src="systems/markets/markets.utils.js"></script>
+  <script src="systems/markets/markets.ai.js"></script>
+  <script src="systems/markets/MarketsSystem.js"></script>
+
+  <!-- System monitor (utils → ai → engine) -->
+  <script src="systems/system-monitor/system.utils.js"></script>
+  <script src="systems/system-monitor/system.ai.js"></script>
+  <script src="systems/system-monitor/SystemMonitor.js"></script>
+
+  <!-- Reminders system (utils → ai → engine) -->
+  <script src="systems/reminders/reminders.utils.js"></script>
+  <script src="systems/reminders/reminders.ai.js"></script>
+  <script src="systems/reminders/RemindersSystem.js"></script>
+
+  <!-- Interactive lab (utils → ai → engine) -->
+  <script src="systems/lab/lab.utils.js"></script>
+  <script src="systems/lab/lab.ai.js"></script>
+  <script src="systems/lab/LabSystem.js"></script>
+
+  <!-- Security monitor (self-contained) -->
+  <script src="systems/security/SecuritySystem.js"></script>
+
+  <!-- Environment sensor map (self-contained) -->
+  <script src="systems/environment/EnvironmentSystem.js"></script>
+
+  <!-- Computation lab (self-contained) -->
+  <script src="systems/compute/ComputeSystem.js"></script>
+
+  <!-- ── LAYER 9: Chat engine — loaded LAST ──────────────── -->
+  <!-- ChatEngine references all modules above, so it loads last -->
+  <!-- ── LAYER 10: NEXUS Compiler + runtime ── -->
+  <script src="nexus/compiler.js"></script>
+
+  <!-- ── LAYER 9: Chat engine (loaded last) ── -->
+  <script src="src/chat/ChatEngine.js"></script>
+</head>
+<body>
+
+  <!-- ══════════════ AMBIENT BACKGROUND ══════════════════════════ -->
+  <div id="gridlayer"></div>
+  <div id="scanover"></div>
+  <div id="scanbeam"></div>
+  <canvas id="pcanvas"></canvas>
+  <div id="arc1"></div>
+  <div id="arc2"></div>
+  <div id="arc3"></div>
+  <div class="hcorner tl"></div>
+  <div class="hcorner tr"></div>
+  <div class="hcorner bl"></div>
+  <div class="hcorner br"></div>
+  <div class="hdot d1"></div>
+  <div class="hdot d2"></div>
+  <div class="hdot d3"></div>
+  <div class="hdot d4"></div>
+
+  <!-- ══════════════ STATUS BAR ══════════════════════════════════ -->
+  <header id="topbar">
+    <div class="bar-logo">J·A·R·V·I·S</div>
+
+    <div id="clockbox">
+      <div id="clocktime">00:00:00</div>
+      <div id="clockdate">LOADING...</div>
+    </div>
+
+    <div class="bar-mid">
+      <div class="bstats">
+        <div class="bstat">
+          <div class="bslabel">NET</div>
+          <div class="bsval" id="netst">--</div>
+        </div>
+        <div class="bstat">
+          <div class="bslabel">CPU</div>
+          <div class="bsval" id="cpumini">--%</div>
+        </div>
+        <div class="bstat">
+          <div class="bslabel">MEM</div>
+          <div class="bsval" id="memmini">--%</div>
+        </div>
+        <!-- Hidden compatibility element for older code refs -->
+        <div class="bstat" style="display:none">
+          <div class="bslabel">T</div>
+          <div class="bsval" id="clock">--:--:--</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="secbadge">🔒 AES-256 ACTIVE</div>
+    <div id="llmbadge">AI: BUILT-IN</div>
+
+    <div class="bar-right">
+      <button class="ibt" id="bvoice" title="Toggle Voice">
+        <svg viewBox="0 0 24 24"><path d="M12 1a4 4 0 0 1 4 4v7a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm0 18a9 9 0 0 0 9-9h-2a7 7 0 0 1-14 0H3a9 9 0 0 0 9 9zm-1 2h2v2h-2z"/></svg>
+      </button>
+      <button class="ibt" id="breset" title="Reset Layout">
+        <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+      </button>
+      <button class="ibt" id="bfull" title="Fullscreen">
+        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ══════════════ WORKSPACE ════════════════════════════════════ -->
+  <main id="wspace">
+
+    <!-- ── Sidebar ── -->
+    <aside id="sidebar">
+      <div class="slabel">SYSTEMS</div>
+      <button class="sbtn on" data-panel="chat">
+        <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>JARVIS
+      </button>
+      <button class="sbtn" data-panel="weather">
+        <svg viewBox="0 0 24 24"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/></svg>WEATHER
+      </button>
+      <button class="sbtn" data-panel="news">
+        <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h12v2H6zm0 4h8v2H6z"/></svg>INTEL
+      </button>
+      <button class="sbtn" data-panel="stocks">
+        <svg viewBox="0 0 24 24"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>MARKETS
+      </button>
+      <button class="sbtn" data-panel="system">
+        <svg viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>SYSTEM
+      </button>
+      <button class="sbtn" data-panel="security">
+        <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>SECURITY
+      </button>
+      <button class="sbtn" data-panel="environment">
+        <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>MAP
+      </button>
+      <button class="sbtn" data-panel="compute">
+        <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53.82 6.24 2.19c.48.38.76.97.76 1.58V19z"/></svg>COMPUTE
+      </button>
+      <button class="sbtn" data-panel="reminders">
+        <svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>ALERTS
+      </button>
+      <button class="sbtn" data-panel="lab">
+        <svg viewBox="0 0 24 24"><path d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>LAB
+      </button>
+    </aside>
+
+    <!-- ── Panel grid ── -->
+    <section id="pgrid">
+
+      <!-- JARVIS AI Chat -->
+      <div class="panel focused" id="panel-chat" data-panel="chat">
+        <div class="phead">
+          <span class="pico">◈</span>
+          <span class="ptit">J.A.R.V.I.S — AI INTERFACE</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="expand" title="Expand">
+              <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+            </button>
+            <button class="pctrl" data-action="minimize" title="Close">
+              <svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="pbody" style="padding:10px">
+          <div id="chatmsgs">
+            <div class="msg">
+              <div class="mavt">J</div>
+              <div class="mcont">
+                <div class="mmeta">J.A.R.V.I.S</div>
+                <div class="mbub">Good day. J.A.R.V.I.S. is fully online and operational. I have live access to global weather data, financial markets, intelligence feeds, system diagnostics, security monitoring, environmental sensors, and an interactive computation laboratory. I remember our conversations, adapt to your preferences, and improve over time. I am, as always, completely at your service.</div>
+              </div>
+            </div>
+          </div>
+          <div id="qchips">
+            <span class="qchip" data-cmd="Show me the weather">🌤 Weather</span>
+            <span class="qchip" data-cmd="Latest news">📰 News</span>
+            <span class="qchip" data-cmd="How is Bitcoin doing">📈 Markets</span>
+            <span class="qchip" data-cmd="System status">🖥 Diagnostics</span>
+            <span class="qchip" data-cmd="Security status">🔒 Security</span>
+            <span class="qchip" data-cmd="Memory report">🧠 Memory</span>
+          </div>
+          <div id="llmstatus">AI MODE: BUILT-IN</div>
+          <div id="cinrow">
+            <textarea id="cinput" placeholder="Speak your command, or type here..." rows="1"></textarea>
+            <button id="bmic" title="Voice Input">
+              <svg viewBox="0 0 24 24"><path d="M12 1a4 4 0 0 1 4 4v7a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm0 18a9 9 0 0 0 9-9h-2a7 7 0 0 1-14 0H3a9 9 0 0 0 9 9zm-1 2h2v2h-2z"/></svg>
+            </button>
+            <button id="bsend">
+              <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Weather -->
+      <div class="panel hidden" id="panel-weather" data-panel="weather">
+        <div class="phead">
+          <span class="pico">◉</span><span class="ptit">ATMOSPHERIC DATA</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="refresh" title="Refresh"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody" id="weather-body">
+          <div class="wsrow">
+            <input type="text" id="wcity" placeholder="City name..." value="New York"/>
+            <button class="wgobtn" id="bwgo">FETCH</button>
+          </div>
+          <div id="wcont"><div class="state-box state-load"><div class="state-spinner"></div><span>ACQUIRING SATELLITE DATA...</span></div></div>
+        </div>
+      </div>
+
+      <!-- News -->
+      <div class="panel hidden" id="panel-news" data-panel="news">
+        <div class="phead">
+          <span class="pico">◆</span><span class="ptit">INTELLIGENCE FEED</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="refresh" title="Refresh"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div id="ncats">
+            <button class="ncat on" data-cat="general">GLOBAL</button>
+            <button class="ncat" data-cat="technology">TECH</button>
+            <button class="ncat" data-cat="science">SCIENCE</button>
+            <button class="ncat" data-cat="business">MARKETS</button>
+          </div>
+          <div id="nlist"><div class="state-box state-load"><div class="state-spinner"></div><span>INTERCEPTING FEEDS...</span></div></div>
+        </div>
+      </div>
+
+      <!-- Markets -->
+      <div class="panel hidden" id="panel-stocks" data-panel="stocks">
+        <div class="phead">
+          <span class="pico">⬡</span><span class="ptit">MARKET INTELLIGENCE</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="refresh" title="Refresh"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div id="tbar"></div>
+          <div id="scards"></div>
+          <canvas id="sch" style="max-height:110px"></canvas>
+        </div>
+      </div>
+
+      <!-- System monitor -->
+      <div class="panel hidden" id="panel-system" data-panel="system">
+        <div class="phead">
+          <span class="pico">⬢</span><span class="ptit">SYSTEM DIAGNOSTICS</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div id="syrings">
+            <div class="rw"><canvas id="rcpu" width="88" height="88"></canvas><div class="rl">CPU</div><div class="rv" id="vcpu">--%</div></div>
+            <div class="rw"><canvas id="rmem" width="88" height="88"></canvas><div class="rl">MEM</div><div class="rv" id="vmem">--%</div></div>
+            <div class="rw"><canvas id="rdsk" width="88" height="88"></canvas><div class="rl">DISK</div><div class="rv" id="vdsk">--%</div></div>
+          </div>
+          <div id="syinfo"></div>
+          <canvas id="syhist" style="max-height:65px"></canvas>
+        </div>
+      </div>
+
+      <!-- Security monitor -->
+      <div class="panel hidden" id="panel-security" data-panel="security">
+        <div class="phead">
+          <span class="pico">◈</span><span class="ptit">SECURITY MONITOR</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div id="threatscore">100/100</div>
+          <div id="secstatus">INITIALISING SECURITY SCAN...</div>
+          <div style="display:flex;gap:8px;margin-bottom:6px;font-family:var(--fmo);font-size:9px;color:var(--t2);flex-wrap:wrap">
+            <span>ENCRYPT: <span id="encline" style="color:var(--gr)">AES-256-GCM ✓</span></span>
+            <span>TLS: <span style="color:var(--gr)">1.3 ✓</span></span>
+            <span>HASH: <span style="color:var(--gr)">SHA-3 ✓</span></span>
+            <span>CERT: <span style="color:var(--gr)">VALID ✓</span></span>
+          </div>
+          <div id="threatlist"></div>
+        </div>
+      </div>
+
+      <!-- Environment map -->
+      <div class="panel hidden" id="panel-environment" data-panel="environment">
+        <div class="phead">
+          <span class="pico">◉</span><span class="ptit">ENVIRONMENT SENSORS</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div id="envstatus" style="font-family:var(--fmo);font-size:9px;color:var(--t2);letter-spacing:2px;margin-bottom:6px">LOADING SENSOR NETWORK...</div>
+          <div id="envmap" style="flex:1;min-height:200px"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-top:8px">
+            <div class="syrow"><span class="k">TEMP</span><span class="v">21.4°C</span></div>
+            <div class="syrow"><span class="k">HUMIDITY</span><span class="v">42%</span></div>
+            <div class="syrow"><span class="k">PRESSURE</span><span class="v">1013 hPa</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stark Compute lab -->
+      <div class="panel hidden" id="panel-compute" data-panel="compute">
+        <div class="phead">
+          <span class="pico">◆</span><span class="ptit">STARK COMPUTATION LAB</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div style="font-family:var(--fmo);font-size:9px;color:var(--t2);letter-spacing:2px;margin-bottom:6px">CALCULATOR</div>
+          <div id="calcout">_</div>
+          <div style="display:flex;gap:4px;margin-bottom:10px">
+            <input type="text" id="calcinput" placeholder="e.g. 2 * (3.14 * 5^2)" style="flex:1"/>
+            <button id="calcbtn" class="wgobtn">= COMPUTE</button>
+          </div>
+          <div style="font-family:var(--fmo);font-size:9px;color:var(--t2);letter-spacing:2px;margin-bottom:6px">UNIT CONVERTER</div>
+          <div id="unitrow">
+            <input type="number" id="fromval" placeholder="Value" style="width:90px"/>
+            <select id="fromunit">
+              <option value="km">km</option><option value="mi">mi</option>
+              <option value="kg">kg</option><option value="lb">lb</option>
+              <option value="c">°C</option><option value="f">°F</option>
+              <option value="k">K</option><option value="m">m</option>
+              <option value="ft">ft</option><option value="l">L</option>
+              <option value="gal">gal</option><option value="mps">m/s</option>
+              <option value="kmh">km/h</option><option value="in">in</option>
+              <option value="cm">cm</option><option value="oz">oz</option><option value="g">g</option>
+            </select>
+            <span style="font-family:var(--fmo);font-size:12px;color:var(--t2);padding:0 4px">→</span>
+            <select id="tounit">
+              <option value="mi">mi</option><option value="km">km</option>
+              <option value="lb">lb</option><option value="kg">kg</option>
+              <option value="f">°F</option><option value="c">°C</option>
+              <option value="k">K</option><option value="ft">ft</option>
+              <option value="m">m</option><option value="gal">gal</option>
+              <option value="l">L</option><option value="kmh">km/h</option>
+              <option value="mps">m/s</option><option value="cm">cm</option>
+              <option value="in">in</option><option value="g">g</option><option value="oz">oz</option>
+            </select>
+          </div>
+          <div id="convout"></div>
+        </div>
+      </div>
+
+      <!-- Reminders -->
+      <div class="panel hidden" id="panel-reminders" data-panel="reminders">
+        <div class="phead">
+          <span class="pico">◈</span><span class="ptit">TASK MANAGEMENT</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div id="remform">
+            <input type="text" id="remtxt" placeholder="Remind me to..."/>
+            <div id="remrow2">
+              <input type="datetime-local" id="remdtm" style="flex:1"/>
+              <select id="rempri">
+                <option value="low">LOW</option>
+                <option value="medium" selected>MED</option>
+                <option value="high">HIGH</option>
+              </select>
+              <button id="badrem">+ ADD</button>
+            </div>
+          </div>
+          <div id="remlist"></div>
+        </div>
+      </div>
+
+      <!-- Interactive Lab -->
+      <div class="panel hidden" id="panel-lab" data-panel="lab">
+        <div class="phead">
+          <span class="pico">⬢</span><span class="ptit">INTERACTIVE LAB</span>
+          <div class="pctrls">
+            <button class="pctrl" data-action="expand" title="Expand"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+            <button class="pctrl" data-action="minimize" title="Close"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+          </div>
+        </div>
+        <div class="pbody">
+          <div id="labtool">
+            <select id="lablang">
+              <option value="js">JavaScript</option>
+              <option value="python">Python (Pyodide)</option>
+            </select>
+            <button class="lbtn run" id="blrun">&#9654; RUN</button>
+            <button class="lbtn" id="blclr">&#10005; CLEAR</button>
+            <button class="lbtn" id="bltpl">TEMPLATE</button>
+          </div>
+          <textarea id="labedit" spellcheck="false" placeholder="// Write code... Ctrl+Enter to run"></textarea>
+          <div id="labout">
+            <div class="outh">OUTPUT //</div>
+            <div id="lablines"></div>
+          </div>
+        </div>
+      </div>
+
+    </section><!-- /pgrid -->
+  </main>
+
+  <!-- ══════════════ OVERLAYS ═════════════════════════════════════ -->
+  <div id="toasts"></div>
+
+  <div id="voicelay" class="hidden">
+    <div id="vwaves">
+      <span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span>
+    </div>
+    <div id="vlbl">J.A.R.V.I.S SPEAKING</div>
+  </div>
+
+  <div id="modover" class="hidden">
+    <div id="modwin">
+      <div id="modbar">
+        <span id="modtit">DETAIL VIEW</span>
+        <button class="mbtn" id="bmodt" style="display:none" title="Open in tab">&#8599;</button>
+        <button class="mbtn" id="bmodc" title="Close">&#10005;</button>
+      </div>
+      <div id="modbody"></div>
+    </div>
+  </div>
+
+  <!--
+  ══════════════════════════════════════════════════════════════════
+  BOOT SCRIPT — The only inline JS in index.html.
+  Responsibility: wire UI controls and start the application.
+  All AI logic, system logic, and panel logic live in their files.
+  ══════════════════════════════════════════════════════════════════
+  -->
+  <script>
+  (function bootJARVIS() {
+    'use strict';
+
+    /* ── Live clock (HH:MM:SS + date) ─────────────────────────────── */
+    function initClock() {
+      function tick() {
+        const n   = new Date();
+        const ct  = document.getElementById('clocktime');
+        const cd  = document.getElementById('clockdate');
+        const cl2 = document.getElementById('clock');
+        if (ct)  ct.textContent  = n.toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false});
+        if (cd)  cd.textContent  = n.toLocaleDateString('en-US', {weekday:'short', day:'numeric', month:'short', year:'numeric'}).toUpperCase();
+        if (cl2) cl2.textContent = n.toTimeString().split(' ')[0];
+      }
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    /* ── Network status ────────────────────────────────────────────── */
+    function initNet() {
+      const update = () => {
+        const e = document.getElementById('netst');
+        if (!e) return;
+        e.textContent = navigator.onLine ? 'ONLINE' : 'OFFLINE';
+        e.style.color  = navigator.onLine ? 'var(--gr)' : 'var(--re)';
+      };
+      update();
+      window.addEventListener('online',  () => { update(); EventBus.emit(EventBus.EVENTS.NET_ONLINE);  Toast.show('Network restored.', 'success'); });
+      window.addEventListener('offline', () => { update(); EventBus.emit(EventBus.EVENTS.NET_OFFLINE); Toast.show('Network connection lost.', 'error'); });
+    }
+
+    /* ── LLM status badge ──────────────────────────────────────────── */
+    function initLLMBadge() {
+      StateManager.watch('llmMode', (mode) => {
+        const badge = document.getElementById('llmbadge');
+        const ls    = document.getElementById('llmstatus');
+        const labels = {
+          builtin:  'AI: BUILT-IN',
+          ollama:   'AI: OLLAMA LLM',
+          lmstudio: 'AI: LM STUDIO',
+        };
+        if (badge) badge.textContent = labels[mode] || 'AI: BUILT-IN';
+        if (ls)    ls.textContent    = 'AI MODE: ' + (labels[mode] || 'BUILT-IN').replace('AI: ','');
+      });
+    }
+
+    /* ── Header button wiring ──────────────────────────────────────── */
+    function initHeaderBtns() {
+      document.getElementById('bfull')?.addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+        else document.exitFullscreen();
+      });
+
+      document.getElementById('breset')?.addEventListener('click', () => {
+        ['weather','news','stocks','system','security','environment','compute','reminders','lab']
+          .forEach(id => PanelManager.hidePanel(id));
+        PanelManager.showPanel('chat');
+        Toast.show('Layout reset.', 'info');
+      });
+
+      document.getElementById('bvoice')?.addEventListener('click', () => {
+        const on = VoiceEngine.toggle();
+        document.getElementById('bvoice').classList.toggle('vmuted', !on);
+      });
+    }
+
+    /* ── Keyboard shortcuts ────────────────────────────────────────── */
+    function initKeys() {
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') Modal.close();
+        if (e.ctrlKey || e.metaKey) {
+          const map = {
+            '1':'chat', '2':'weather', '3':'news', '4':'stocks',
+            '5':'system', '6':'reminders', '7':'lab',
+            '8':'security', '9':'environment', '0':'compute',
+          };
+          if (map[e.key]) { e.preventDefault(); PanelManager.togglePanel(map[e.key]); }
+        }
+      });
+    }
+
+    /* ── Boot sequence ─────────────────────────────────────────────── */
+    document.addEventListener('DOMContentLoaded', () => {
+      initClock();
+      initNet();
+      initLLMBadge();
+      initHeaderBtns();
+      initKeys();
+
+      // Start core systems
+      ParticleEngine.init();
+      Modal.init();
+      PanelManager.initControls();
+      ChatEngine.init();
+
+      // Boot NEXUS runtime — compile jarvis.nxs via fetch
+      if (window.NEXUSCompiler) {
+        fetch('nexus/jarvis.nxs')
+          .then(r => r.text())
+          .then(src => {
+            const result = NEXUSCompiler.compileAndRun(src);
+            StateManager.set('nexus.compiled', result.ok);
+            StateManager.set('nexus.modules', result.ok ? ['WeatherCore','MarketCore','ThreatDetector','SystemHealthMonitor'] : []);
+            if (result.ok) {
+              EventBus.emit(EventBus.EVENTS.NEXUS_COMPILED, { modules: result.ast?.body?.filter(n => n.type === 'Module').map(n => n.name) || [] });
+              console.info('[NEXUS] Compiled successfully — reactive modules active');
+            } else {
+              console.warn('[NEXUS] Compile warning:', result.error);
+            }
+          })
+          .catch(() => {
+            // NEXUS file not accessible via file:// — compile inline demo
+            const demo = `subsystem ThreatDetector { @poll every 10s @threshold cpu > 80 -> alert("MED", "CPU elevated") }`;
+            NEXUSCompiler.compile(demo);
+            StateManager.set('nexus.compiled', true);
+          });
+      }
+
+      // Show default panel
+      PanelManager.showPanel('chat');
+
+      // Boot greeting (delayed so voice list loads)
+      setTimeout(() => {
+        const h = new Date().getHours();
+        VoiceEngine.speak(
+          `Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}. ` +
+          `J.A.R.V.I.S. version six is online. All systems operational. ` +
+          `I'm ready when you are.`
+        );
+      }, 1500);
+
+      // Proactive suggestion (from AICore + MemoryEngine)
+      setTimeout(() => {
+        const suggestion = AICore.proactiveSuggestion();
+        ChatEngine.jarvisRespond(suggestion);
+      }, 7000);
+    });
+
+  })();
+  </script>
+
+</body>
+</html>
